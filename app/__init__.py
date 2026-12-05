@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 
 from flask import Flask, request
 from flask_sqlalchemy import SQLAlchemy
+from version import VERSION
 
 db = SQLAlchemy()
 
@@ -30,7 +31,10 @@ def create_app():
 
     @app.route("/health")
     def health():
-        return {"status": "ok"}
+        return {
+            "status": "ok",
+            "version": VERSION,
+        }
 
     @app.route("/sites", methods=["GET"])
     def get_sites():
