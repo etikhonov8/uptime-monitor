@@ -31,6 +31,6 @@ jobs:
         with:
           context: .
           push: true
-          tags: ${{ secrets.DOCKERHUB_USERNAME }}/uptime-monitor:${{ github.ref_type == 'tag' && github.ref_name || github.sha }}
+          tags: etikhonov8/uptime-monitor:${{ github.ref_type == 'tag' && github.ref_name || github.sha }}
           build-args: |
             APP_VERSION=${{ github.ref_type == 'tag' && github.ref_name || github.sha }}
