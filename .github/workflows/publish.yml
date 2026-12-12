@@ -24,7 +24,7 @@ jobs:
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         run: |
           printf '%s' "$DOCKERHUB_TOKEN" | docker login \
-            --username "$DOCKERHUB_USERNAME" \
+            --username "etikhonov8" \
             --password-stdin
 
       - name: Build and push Docker image
