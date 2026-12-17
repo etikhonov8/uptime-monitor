@@ -31,10 +31,17 @@ def create_app():
 
     @app.route("/health")
     def health():
-        return {
-            "status": "ok",
-            "version": VERSION,
-        }
+        try:
+            db.session.execute(db.text("SELECT 1"))
+            return {
+                "status": "ok",
+                "version": VERSION,
+            }, 200
+        except Exception:
+            return {
+                "status": "error",
+                "version": VERSION,
+            }, 503
 
     @app.route("/sites", methods=["GET"])
     def get_sites():
