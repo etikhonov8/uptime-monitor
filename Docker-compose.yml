@@ -18,7 +18,7 @@ services:
     ports:
       - "127.0.0.1:5000:5000"
     environment:
-      DATABASE_URL: postgresql://monitor:${POSTGRES_PASSWORD}@wrong-db:5432/uptime_monitor
+      DATABASE_URL: postgresql://monitor:${POSTGRES_PASSWORD}@db:5432/uptime_monitor
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=5)"]
       interval: 10s
