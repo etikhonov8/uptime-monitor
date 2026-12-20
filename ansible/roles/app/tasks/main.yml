@@ -14,6 +14,42 @@
     state: directory
     mode: "0755"
 
+- name: Ensure backup directory exists
+  ansible.builtin.file:
+    path: "{{ app_dir }}/backups"
+    state: directory
+    owner: deploy
+    group: deploy
+    mode: "0750"
+
+- name: Check if database is running
+  ansible.builtin.command:
+    cmd: docker compose ps --status running --quiet db
+    chdir: "{{ app_dir }}"
+  register: db_running
+  changed_when: false
+
+- name: Backup database before deployment
+  ansible.builtin.shell:
+    cmd: >-
+      set -o pipefail
+      && docker compose exec -T db
+      pg_dump -U monitor
+      --clean --if-exists uptime_monitor
+      > backups/before-{{ app_tag }}-{{ ansible_facts['date_time']['iso8601_basic_short'] }}.sql
+      && test -s backups/before-{{ app_tag }}-{{ ansible_facts['date_time']['iso8601_basic_short'] }}.sql
+    chdir: "{{ app_dir }}"
+    executable: /bin/bash
+  when: db_running.stdout | length > 0
+
+- name: Secure database backup
+  ansible.builtin.file:
+    path: "{{ app_dir }}/backups/before-{{ app_tag }}-{{ ansible_facts['date_time']['iso8601_basic_short'] }}.sql"
+    owner: root
+    group: root
+    mode: "0600"
+  when: db_running.stdout | length > 0
+
 - name: Copy Docker Compose file
   ansible.builtin.copy:
     src: "{{ playbook_dir }}/../Docker-compose.yml"
