@@ -1,0 +1,35 @@
+---
+- name: Validate required variables
+  ansible.builtin.assert:
+    that:
+      - lookup('env', 'POSTGRES_PASSWORD') | length > 0
+      - lookup('env', 'APP_IMAGE') | length > 0
+      - app_tag is defined
+      - app_tag | string | length > 0
+    fail_msg: "Set secrets.env variables and provide app_tag with -e app_tag=..."
+
+- name: Ensure application directory exists
+  ansible.builtin.file:
+    path: "{{ app_dir }}"
+    state: directory
+    mode: "0755"
+
+- name: Copy Docker Compose file
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../Docker-compose.yml"
+    dest: "{{ app_dir }}/docker-compose.yml"
+    mode: "0644"
+
+- name: Create application environment file
+  ansible.builtin.template:
+    src: env.j2
+    dest: "{{ app_dir }}/.env"
+    owner: deploy
+    group: deploy
+    mode: "0600"
+
+- name: Start Uptime Monitor
+  community.docker.docker_compose_v2:
+    project_src: "{{ app_dir }}"
+    state: present
+    pull: always

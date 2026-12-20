@@ -89,30 +89,43 @@ jobs:
   deploy:
     needs: [publish, test-ssh]
     runs-on: ubuntu-latest
+    concurrency: deploy
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: ansible
 
     steps:
-      - name: Deploy to VPS
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref }}
+
+      - name: Install Ansible
+        run: python -m pip install ansible
+
+      - name: Install Ansible collection
+        run: ansible-galaxy collection install -r requirements.yml
+
+      - name: Setup SSH agent
         env:
           SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
           SSH_KNOWN_HOSTS: ${{ vars.SSH_KNOWN_HOSTS }}
-          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
-          DEPLOY_USER: ${{ vars.DEPLOY_USER }}
-          IMAGE_TAG: ${{ github.ref_name }}
         run: |
           mkdir -p ~/.ssh
           chmod 700 ~/.ssh
-          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
-          chmod 600 ~/.ssh/id_ed25519
           printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
+          eval "$(ssh-agent -s)"
+          printf '%s\n' "$SSH_PRIVATE_KEY" | ssh-add -
+          echo "SSH_AUTH_SOCK=$SSH_AUTH_SOCK" >> "$GITHUB_ENV"
 
-          scp -i ~/.ssh/id_ed25519 -o BatchMode=yes \
-            docker-compose.yml \
-            "$DEPLOY_USER@$DEPLOY_HOST:/opt/uptime-monitor/docker-compose.yml"
-
-          ssh -i ~/.ssh/id_ed25519 -o BatchMode=yes "$DEPLOY_USER@$DEPLOY_HOST" \
-            "cd /opt/uptime-monitor && sed -i 's/^APP_TAG=.*/APP_TAG=$IMAGE_TAG/' .env && docker compose pull && docker compose up -d --wait"
-
+      - name: Deploy with Ansible
+        env:
+          APP_IMAGE: etikhonov8/uptime-monitor
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+          TAG: ${{ github.ref_name }}
+        run: ansible-playbook site.yml -e "app_tag=$TAG"
 
   rollback:
     if: github.event_name == 'workflow_dispatch'

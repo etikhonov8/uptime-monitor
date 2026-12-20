@@ -1,6 +1,7 @@
 services:
   db:
     image: postgres:16
+    restart: unless-stopped
     environment:
       POSTGRES_USER: monitor
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -15,6 +16,7 @@ services:
 
   app:
     image: ${APP_IMAGE}:${APP_TAG}
+    restart: unless-stopped
     ports:
       - "127.0.0.1:5000:5000"
     environment:
@@ -31,6 +33,7 @@ services:
 
   worker:
     image: ${APP_IMAGE}:${APP_TAG}
+    restart: unless-stopped
     command: python worker.py
     environment:
       DATABASE_URL: postgresql://monitor:${POSTGRES_PASSWORD}@db:5432/uptime_monitor

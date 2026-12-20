@@ -1,0 +1,7 @@
+---
+- name: Configure Uptime Monitor
+  hosts: app
+  become: true
+  roles:
+    - docker
+    - app
