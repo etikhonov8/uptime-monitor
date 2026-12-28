@@ -56,6 +56,18 @@
     dest: "{{ app_dir }}/docker-compose.yml"
     mode: "0644"
 
+- name: Read currently deployed application tag
+  ansible.builtin.shell:
+    cmd: "sed -n 's/^APP_TAG=//p' {{ app_dir }}/.env | head -n1"
+  register: previous_app_tag_result
+  changed_when: false
+  failed_when: false
+
+- name: Save previous application tag
+  ansible.builtin.set_fact:
+    previous_app_tag: "{{ previous_app_tag_result.stdout | trim }}"
+  when: previous_app_tag_result.stdout | trim | length > 0
+
 - name: Create application environment file
   ansible.builtin.template:
     src: env.j2
@@ -64,8 +76,66 @@
     group: deploy
     mode: "0600"
 
-- name: Start Uptime Monitor
-  community.docker.docker_compose_v2:
-    project_src: "{{ app_dir }}"
-    state: present
-    pull: always
+- name: Deploy application with automatic rollback
+  block:
+    - name: Start Uptime Monitor
+      community.docker.docker_compose_v2:
+        project_src: "{{ app_dir }}"
+        state: present
+        pull: always
+  rescue:
+    - name: Verify previous application tag
+      ansible.builtin.assert:
+        that:
+          - previous_app_tag is defined
+          - previous_app_tag | length > 0
+
+    - name: Restore previous application tag
+      ansible.builtin.lineinfile:
+        path: "{{ app_dir }}/.env"
+        regexp: '^APP_TAG='
+        line: "APP_TAG={{ previous_app_tag }}"
+
+    - name: Start previous application version
+      community.docker.docker_compose_v2:
+        project_src: "{{ app_dir }}"
+        state: present
+        pull: always
+
+    - name: Report deployment failure after rollback
+      ansible.builtin.fail:
+        msg: "Deployment failed. Previous version {{ previous_app_tag }} was restored."
+
+- name: Install database backup script
+  ansible.builtin.template:
+    src: backup.sh.j2
+    dest: /usr/local/sbin/uptime-monitor-backup
+    owner: root
+    group: root
+    mode: "0750"
+
+- name: Install backup systemd service
+  ansible.builtin.template:
+    src: uptime-monitor-backup.service.j2
+    dest: /etc/systemd/system/uptime-monitor-backup.service
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Install backup systemd timer
+  ansible.builtin.template:
+    src: uptime-monitor-backup.timer.j2
+    dest: /etc/systemd/system/uptime-monitor-backup.timer
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Reload systemd configuration
+  ansible.builtin.systemd:
+    daemon_reload: true
+
+- name: Enable daily database backup timer
+  ansible.builtin.systemd:
+    name: uptime-monitor-backup.timer
+    state: started
+    enabled: true
